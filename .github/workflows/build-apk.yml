@@ -13,10 +13,18 @@ jobs:
       - name: Tải mã nguồn về
         uses: actions/checkout@v4
 
-      - name: Giải nén atk-vhub-android.zip
+      - name: Chuẩn bị mã nguồn (zip hoặc thư mục trực tiếp)
         run: |
-          mkdir -p project
-          unzip -o atk-vhub-android.zip -d project
+          mkdir -p workspace
+          ZIP_FILE=$(find . -maxdepth 2 -iname "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Tìm thấy zip: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d workspace
+          else
+            echo "Không có file zip, dùng mã nguồn trực tiếp trong repo"
+            rsync -a --exclude='.git' --exclude='.github' --exclude='workspace' ./ workspace/
+          fi
+          find workspace -maxdepth 4
 
       - name: Cài đặt JDK 17
         uses: actions/setup-java@v4
@@ -29,13 +37,18 @@ jobs:
 
       - name: Build APK
         run: |
-          GRADLE_FILE=$(find project -maxdepth 3 -name "build.gradle.kts" -o -name "build.gradle" | head -n 1)
+          GRADLE_FILE=$(find workspace -maxdepth 4 \( -name "build.gradle.kts" -o -name "build.gradle" \) | head -n 1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "Không tìm thấy build.gradle(.kts) trong workspace"
+            exit 1
+          fi
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "Build tại: $PROJECT_DIR"
           cd "$PROJECT_DIR"
           gradle assembleDebug --no-daemon
 
       - name: Tải lên file APK
         uses: actions/upload-artifact@v4
         with:
-          name: atk-vhub-debug-apk
-          path: project/**/build/outputs/apk/debug/*.apk
+          name: beku-debug-apk
+          path: workspace/**/build/outputs/apk/debug/*.apk
